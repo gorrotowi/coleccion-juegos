@@ -23,6 +23,12 @@ body{background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:
 header{padding:56px 0 28px;border-bottom:1px solid var(--line)}
 h1{font-family:var(--disp);font-weight:700;font-size:clamp(34px,6vw,60px);line-height:.98;letter-spacing:-.02em;margin:0 0 14px}
 .lede{max-width:52ch;color:var(--muted);margin:0 0 30px}
+.brand{display:flex;gap:36px;align-items:flex-start;justify-content:space-between}
+.brand-text{min-width:0}
+.me{margin:0;flex:0 0 auto;width:148px;color:var(--ink)}
+.me svg{width:100%;height:auto;display:block}
+.me figcaption{font-family:var(--mono);font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);text-align:center;margin-top:10px}
+@media (max-width:620px){.brand{flex-direction:column-reverse;align-items:flex-start;gap:20px}.me{width:112px}}
 .stats{display:flex;flex-wrap:wrap;gap:34px}
 .stat .k{font-family:var(--mono);font-size:11px;letter-spacing:.11em;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
 .stat .v{font-family:var(--disp);font-weight:700;font-size:26px;letter-spacing:-.01em}
@@ -67,8 +73,41 @@ footer{border-top:1px solid var(--line);padding:22px 0 50px;color:var(--muted);f
 <body>
 <header>
   <div class="wrap">
-    <h1>Juegos de mesa<br>en casa</h1>
-    <p class="lede">Inventario de la colección, con foto de cada caja. Los precios son rangos estimados de mercado en México, no cotizaciones: por eso cada juego se muestra como una barra y no como una cifra.</p>
+    <div class="brand">
+      <div class="brand-text">
+        <h1>Juegos de mesa<br>en casa</h1>
+        <p class="lede">Inventario de la colección, con foto de cada caja. Los precios son rangos estimados de mercado en México, no cotizaciones: por eso cada juego se muestra como una barra y no como una cifra.</p>
+      </div>
+      <figure class="me">
+        <svg viewBox="0 0 200 232" role="img" aria-label="Caricatura en blanco y negro del dueño de la colección">
+          <g fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 230 C 16 192, 44 172, 72 163"/>
+            <path d="M188 230 C 184 192, 156 172, 128 163"/>
+            <path d="M84 146 L84 164"/>
+            <path d="M116 146 L116 164"/>
+            <path d="M56 96 C 50 42, 78 20, 100 20 C 122 20, 150 42, 144 96"/>
+            <path d="M56 74 C 46 71, 45 92, 56 95"/>
+            <path d="M144 74 C 154 71, 155 92, 144 95"/>
+            <path d="M63 60 C 71 54, 85 55, 92 60"/>
+            <path d="M108 60 C 115 55, 129 54, 137 60"/>
+            <rect x="60" y="66" width="33" height="26" rx="5"/>
+            <rect x="107" y="66" width="33" height="26" rx="5"/>
+            <path d="M93 75 L107 75"/>
+            <path d="M60 71 L52 77"/>
+            <path d="M140 71 L148 77"/>
+            <path d="M101 86 L96 100 L105 100"/>
+            <path d="M158 214 L158 168 M176 214 L182 172"/>
+            <path d="M150 214 C 150 226, 190 226, 190 212 L 190 196 C 190 188, 182 188, 181 196"/>
+          </g>
+          <circle cx="76" cy="79" r="3.4" fill="currentColor"/>
+          <circle cx="124" cy="79" r="3.4" fill="currentColor"/>
+          <path d="M74 104 C 84 98, 116 98, 126 104 C 118 114, 82 114, 74 104 Z" fill="currentColor"/>
+          <path d="M56 94 C 48 132, 50 172, 64 196 C 76 216, 92 226, 100 228 C 108 226, 124 216, 136 196 C 150 172, 152 132, 144 94 C 140 116, 126 130, 100 132 C 74 130, 60 116, 56 94 Z" fill="currentColor"/>
+          <path d="M90 120 C 96 124, 104 124, 110 120" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+        </svg>
+        <figcaption>Sierrisimo</figcaption>
+      </figure>
+    </div>
     <div class="stats">
       <div class="stat"><div class="k">Títulos</div><div class="v">78</div></div>
       <div class="stat"><div class="k">Expansiones</div><div class="v">14 <small>necesitan caja base</small></div></div>
