@@ -158,8 +158,8 @@ function render() {
   list = [...list].sort(cmp);
   grid.replaceChildren(...list.map(card));
   empty.hidden = list.length > 0;
-  const mn = list.reduce((s, d) => s + d.min, 0), mx = list.reduce((s, d) => s + d.max, 0);
-  count.textContent = `${list.length} de ${DATA.length} juegos · ${money(mn)} – ${money(mx)} MXN estimados`;
+  // const mn = list.reduce((s, d) => s + d.min, 0), mx = list.reduce((s, d) => s + d.max, 0);
+  // count.textContent = `${list.length} de ${DATA.length} juegos · ${money(mn)} – ${money(mx)} MXN estimados`;
 }
 
 document.getElementById("q").addEventListener("input", render);
