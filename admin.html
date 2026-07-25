@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Panel · colección de juegos</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--paper:#eceee9;--card:#f7f8f5;--ink:#171a18;--muted:#6c726c;--line:#d3d7cf;--pine:#2f5d50;--rust:#8d3b32;
+--sans:"IBM Plex Sans",system-ui,sans-serif;--disp:"Bricolage Grotesque",var(--sans);--mono:"IBM Plex Mono",ui-monospace,monospace}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.5}
+.wrap{max-width:900px;margin:0 auto;padding:0 20px}
+header{padding:44px 0 22px;border-bottom:1px solid var(--line)}
+h1{font-family:var(--disp);font-weight:700;font-size:clamp(28px,5vw,44px);line-height:1;letter-spacing:-.02em;margin:0 0 10px}
+.sub{color:var(--muted);margin:0}
+button{font:inherit;cursor:pointer;border-radius:2px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:9px 14px}
+button.primary{background:var(--pine);border-color:var(--pine);color:#f4f6f2}
+button:disabled{opacity:.5;cursor:not-allowed}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:16px 0;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--paper);z-index:5}
+input[type=search]{font:inherit;flex:1;min-width:180px;background:var(--card);border:1px solid var(--line);border-radius:2px;padding:9px 11px;color:var(--ink)}
+.stats{font-family:var(--mono);font-size:12px;color:var(--muted);padding:12px 0}
+ul{list-style:none;margin:0;padding:0 0 60px}
+li{display:flex;align-items:center;gap:14px;padding:12px 2px;border-bottom:1px solid var(--line)}
+.info{flex:1;min-width:0}
+.n{font-weight:500;line-height:1.25}
+.m{font-family:var(--mono);font-size:11.5px;color:var(--muted)}
+.state{font-family:var(--mono);font-size:11px;letter-spacing:.07em;text-transform:uppercase;width:88px;text-align:right;color:var(--pine)}
+.state.v{color:var(--rust)}
+.sw{position:relative;width:52px;height:29px;flex:0 0 auto;border:1px solid var(--line);border-radius:99px;background:var(--card);padding:0}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:21px;height:21px;border-radius:50%;background:var(--pine);transition:transform .16s ease}
+.sw[aria-checked=true]{background:#f0e0dd;border-color:#d9bdb8}
+.sw[aria-checked=true]::after{transform:translateX(23px);background:var(--rust)}
+li.saving{opacity:.55}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:3px;padding:20px;margin:26px 0}
+.panel h2{font-family:var(--disp);font-size:18px;margin:0 0 8px}
+.msg{font-family:var(--mono);font-size:12.5px;padding:10px 0;color:var(--muted)}
+.msg.err{color:var(--rust)}
+code{font-family:var(--mono);font-size:12.5px;background:#e3e6e0;padding:1px 5px;border-radius:2px}
+:focus-visible{outline:2px solid var(--pine);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.sw::after{transition:none}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <h1>Panel de la colección</h1>
+  <p class="sub">Marca cada juego como disponible o vendido. Los cambios se publican en el catálogo al instante.</p>
+</div></header>
+
+<div class="wrap">
+  <div id="auth" class="panel">
+    <h2>Entra para editar</h2>
+    <p class="sub" id="authText">Inicia sesión con la cuenta de Google dueña del catálogo.</p>
+    <p><button class="primary" id="login">Entrar con Google</button> <button id="logout" hidden>Salir</button></p>
+    <div class="msg" id="authMsg"></div>
+  </div>
+
+  <div id="app" hidden>
+    <div class="bar">
+      <input type="search" id="q" placeholder="Buscar juego…" aria-label="Buscar juego">
+      <button id="seed">Sembrar catálogo</button>
+      <button id="logout2">Salir</button>
+    </div>
+    <div class="stats" id="stats"></div>
+    <div class="msg" id="uid"></div>
+    <ul id="list"></ul>
+  </div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.16.0/firebase-app.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged }
+  from "https://www.gstatic.com/firebasejs/12.16.0/firebase-auth.js";
+import { getFirestore, collection, doc, getDocs, setDoc, writeBatch, serverTimestamp }
+  from "https://www.gstatic.com/firebasejs/12.16.0/firebase-firestore.js";
+
+/* ======================================================================
+   1. Pega aquí la config de tu proyecto (Firebase console → Configuración
+      del proyecto → Tus apps → Web). Estos valores son públicos por diseño:
+      quien protege los datos son las reglas de Firestore, no la apiKey.
+   2. Pon tu UID en OWNER_UID (Authentication → Users → UID).
+   ====================================================================== */
+const firebaseConfig = {
+  apiKey: "AIzaSyDFp3IFUrRPR3zc9-LukXZOnfEQr7ETAd0",
+  authDomain: "coleccionjuegos-1be78.firebaseapp.com",
+  projectId: "coleccionjuegos-1be78",
+  storageBucket: "coleccionjuegos-1be78.firebasestorage.app",
+  messagingSenderId: "345019810175",
+  appId: "1:345019810175:web:d4ee36768180c4f266da4a"
+};
+// Basta con uno de los dos. El correo funciona desde el primer momento;
+// el UID lo verás en pantalla la primera vez que entres.
+const OWNER_EMAIL = "sebastian.tellez.o@gmail.com";
+const OWNER_UID = "";
+
+const SEED = [{"id": "teotihuacan-ciudad-de-dioses-city-of-gods", "nombre": "Teotihuacán: Ciudad de Dioses (City of Gods)", "tipo": "Base", "lote": "Foto 1", "precioMin": 1400, "precioMax": 1900, "estado": "disponible"}, {"id": "catan-ciudades-y-caballeros", "nombre": "Catan: Ciudades y Caballeros", "tipo": "Expansión", "lote": "Foto 1", "precioMin": 900, "precioMax": 1250, "estado": "disponible"}, {"id": "between-two-castles-of-mad-king-ludwig", "nombre": "Between Two Castles of Mad King Ludwig", "tipo": "Base", "lote": "Foto 1", "precioMin": 900, "precioMax": 1300, "estado": "disponible"}, {"id": "catan-mercaderes-y-barbaros", "nombre": "Catan: Mercaderes y Bárbaros", "tipo": "Expansión", "lote": "Foto 1", "precioMin": 950, "precioMax": 1300, "estado": "disponible"}, {"id": "catan-el-juego", "nombre": "Catan (El Juego)", "tipo": "Base", "lote": "Foto 1", "precioMin": 560, "precioMax": 900, "estado": "disponible"}, {"id": "quest", "nombre": "Quest", "tipo": "Cartas / deducción social", "lote": "Foto 1", "precioMin": 450, "precioMax": 650, "estado": "disponible"}, {"id": "bears-vs-babies", "nombre": "Bears vs Babies", "tipo": "Cartas", "lote": "Foto 1", "precioMin": 500, "precioMax": 750, "estado": "disponible"}, {"id": "codenames-duet", "nombre": "Codenames: Duet", "tipo": "Cartas / cooperativo", "lote": "Foto 1", "precioMin": 400, "precioMax": 600, "estado": "disponible"}, {"id": "7-wonders", "nombre": "7 Wonders", "tipo": "Base", "lote": "Foto 1", "precioMin": 900, "precioMax": 1300, "estado": "disponible"}, {"id": "the-binding-of-isaac-four-souls", "nombre": "The Binding of Isaac: Four Souls", "tipo": "Cartas", "lote": "Foto 1", "precioMin": 700, "precioMax": 1100, "estado": "disponible"}, {"id": "dixit", "nombre": "Dixit", "tipo": "Base / party", "lote": "Foto 1", "precioMin": 850, "precioMax": 1200, "estado": "disponible"}, {"id": "one-night-revolution", "nombre": "One Night Revolution", "tipo": "Cartas / deducción social", "lote": "Foto 1", "precioMin": 350, "precioMax": 500, "estado": "disponible"}, {"id": "holimaths-x", "nombre": "HoliMaths X", "tipo": "Cartas / educativo", "lote": "Foto 1", "precioMin": 300, "precioMax": 500, "estado": "disponible"}, {"id": "hisss", "nombre": "Hisss", "tipo": "Familiar / infantil", "lote": "Foto 1", "precioMin": 350, "precioMax": 550, "estado": "disponible"}, {"id": "coup-reformation", "nombre": "Coup: Reformation", "tipo": "Expansión", "lote": "Foto 2", "precioMin": 200, "precioMax": 350, "estado": "disponible"}, {"id": "munchkin-4-the-need-for-steed", "nombre": "Munchkin 4: The Need for Steed", "tipo": "Expansión", "lote": "Foto 2", "precioMin": 350, "precioMax": 550, "estado": "disponible"}, {"id": "pandemic-rising-tide", "nombre": "Pandemic: Rising Tide", "tipo": "Base (standalone)", "lote": "Foto 2", "precioMin": 1100, "precioMax": 1600, "estado": "disponible"}, {"id": "blood-rage", "nombre": "Blood Rage", "tipo": "Base", "lote": "Foto 2", "precioMin": 1800, "precioMax": 2800, "estado": "disponible"}, {"id": "boss-monster", "nombre": "Boss Monster", "tipo": "Cartas", "lote": "Foto 2", "precioMin": 450, "precioMax": 700, "estado": "disponible"}, {"id": "boss-monster-2-the-next-level", "nombre": "Boss Monster 2: The Next Level", "tipo": "Cartas (standalone)", "lote": "Foto 2", "precioMin": 450, "precioMax": 700, "estado": "disponible"}, {"id": "munchkin-7-cheat-with-both-hands", "nombre": "Munchkin 7: Cheat With Both Hands", "tipo": "Expansión", "lote": "Foto 2", "precioMin": 350, "precioMax": 550, "estado": "disponible"}, {"id": "holimaths-segunda-caja", "nombre": "HoliMaths (segunda caja)", "tipo": "Cartas / educativo", "lote": "Foto 2", "precioMin": 300, "precioMax": 500, "estado": "disponible"}, {"id": "holimaths-tercera-caja", "nombre": "HoliMaths (tercera caja)", "tipo": "Cartas / educativo", "lote": "Foto 2", "precioMin": 300, "precioMax": 500, "estado": "disponible"}, {"id": "the-resistance", "nombre": "The Resistance", "tipo": "Cartas / deducción social", "lote": "Foto 2", "precioMin": 400, "precioMax": 600, "estado": "disponible"}, {"id": "epic-spell-wars-of-the-battle-wizards", "nombre": "Epic Spell Wars of the Battle Wizards", "tipo": "Cartas", "lote": "Foto 2", "precioMin": 600, "precioMax": 900, "estado": "disponible"}, {"id": "carcassonne-mercados-y-puentes", "nombre": "Carcassonne: Mercados y Puentes", "tipo": "Expansión", "lote": "Foto 2", "precioMin": 400, "precioMax": 650, "estado": "disponible"}, {"id": "holiseven", "nombre": "HoliSeven", "tipo": "Cartas / educativo", "lote": "Foto 2", "precioMin": 250, "precioMax": 450, "estado": "disponible"}, {"id": "munchkin-3-clerical-errors", "nombre": "Munchkin 3: Clerical Errors", "tipo": "Expansión", "lote": "Foto 2", "precioMin": 350, "precioMax": 550, "estado": "disponible"}, {"id": "decrypto", "nombre": "Decrypto", "tipo": "Cartas / equipos", "lote": "Foto 2", "precioMin": 600, "precioMax": 850, "estado": "disponible"}, {"id": "hitodama", "nombre": "Hitodama", "tipo": "Base", "lote": "Foto 2", "precioMin": 400, "precioMax": 650, "estado": "disponible"}, {"id": "coup-rebellion-g54", "nombre": "Coup: Rebellion G54", "tipo": "Base (standalone)", "lote": "Foto 2", "precioMin": 450, "precioMax": 700, "estado": "disponible"}, {"id": "cross-clues", "nombre": "Cross Clues", "tipo": "Cartas / cooperativo", "lote": "Foto 2", "precioMin": 300, "precioMax": 500, "estado": "disponible"}, {"id": "mercaderes-de-dunhuang", "nombre": "Mercaderes de Dunhuang", "tipo": "Base", "lote": "Foto 2", "precioMin": 700, "precioMax": 1000, "estado": "disponible"}, {"id": "catan-ampliacion-5-6-jugadores", "nombre": "Catan: Ampliación 5-6 jugadores", "tipo": "Expansión", "lote": "Foto 2", "precioMin": 450, "precioMax": 700, "estado": "disponible"}, {"id": "dead-of-winter-a-crossroads-game", "nombre": "Dead of Winter: A Crossroads Game", "tipo": "Base", "lote": "Foto 2", "precioMin": 1400, "precioMax": 2200, "estado": "disponible"}, {"id": "rick-and-morty-anatomy-park-the-game", "nombre": "Rick and Morty: Anatomy Park The Game", "tipo": "Base", "lote": "Foto 2", "precioMin": 600, "precioMax": 900, "estado": "disponible"}, {"id": "munchkin-deluxe", "nombre": "Munchkin Deluxe", "tipo": "Base", "lote": "Foto 2", "precioMin": 700, "precioMax": 1000, "estado": "disponible"}, {"id": "dead-of-winter-the-long-night", "nombre": "Dead of Winter: The Long Night", "tipo": "Expansión standalone", "lote": "Foto 2", "precioMin": 1400, "precioMax": 2200, "estado": "disponible"}, {"id": "azul-summer-pavilion", "nombre": "Azul: Summer Pavilion", "tipo": "Base (standalone)", "lote": "Foto 2", "precioMin": 1000, "precioMax": 1400, "estado": "disponible"}, {"id": "wingspan", "nombre": "Wingspan", "tipo": "Base", "lote": "Foto 2", "precioMin": 1150, "precioMax": 1900, "estado": "disponible"}, {"id": "turing-machine", "nombre": "Turing Machine", "tipo": "Base / deducción", "lote": "Foto 3", "precioMin": 900, "precioMax": 1300, "estado": "disponible"}, {"id": "pokemon-rompecabezas-500-piezas-edicion-especial", "nombre": "Pokémon - Rompecabezas 500 piezas (edición especial)", "tipo": "Rompecabezas (no es juego de mesa)", "lote": "Foto 3", "precioMin": 200, "precioMax": 350, "estado": "disponible"}, {"id": "king-of-new-york", "nombre": "King of New York", "tipo": "Base", "lote": "Foto 3", "precioMin": 900, "precioMax": 1300, "estado": "disponible"}, {"id": "dark-souls-the-board-game", "nombre": "Dark Souls: The Board Game", "tipo": "Base", "lote": "Foto 3", "precioMin": 2200, "precioMax": 3500, "estado": "disponible"}, {"id": "alhambra-revised-edition", "nombre": "Alhambra (Revised Edition)", "tipo": "Base", "lote": "Foto 3", "precioMin": 800, "precioMax": 1200, "estado": "disponible"}, {"id": "egizia-shifting-sands", "nombre": "Egizia: Shifting Sands", "tipo": "Base", "lote": "Foto 3", "precioMin": 1200, "precioMax": 1700, "estado": "disponible"}, {"id": "azul-queen-s-garden", "nombre": "Azul: Queen's Garden", "tipo": "Base (standalone)", "lote": "Foto 3", "precioMin": 1100, "precioMax": 1600, "estado": "disponible"}, {"id": "mind-mgmt-the-psychic-espionage-game", "nombre": "MIND MGMT: The Psychic Espionage Game", "tipo": "Base", "lote": "Foto 3", "precioMin": 1000, "precioMax": 1500, "estado": "disponible"}, {"id": "dark-souls-characters-expansion", "nombre": "Dark Souls: Characters Expansion", "tipo": "Expansión", "lote": "Foto 3", "precioMin": 700, "precioMax": 1200, "estado": "disponible"}, {"id": "perfection", "nombre": "Perfection", "tipo": "Familiar / destreza", "lote": "Foto 3", "precioMin": 400, "precioMax": 700, "estado": "disponible"}, {"id": "outfoxed", "nombre": "Outfoxed!", "tipo": "Familiar / cooperativo", "lote": "Foto 3", "precioMin": 500, "precioMax": 750, "estado": "disponible"}, {"id": "karuba", "nombre": "Karuba", "tipo": "Familiar", "lote": "Foto 3", "precioMin": 600, "precioMax": 900, "estado": "disponible"}, {"id": "potato-pirates-battle-chips", "nombre": "Potato Pirates: Battle Chips", "tipo": "Cartas / educativo", "lote": "Foto 3", "precioMin": 500, "precioMax": 800, "estado": "disponible"}, {"id": "rick-and-morty-close-rick-counters-of-the-rick-kind-deck-bui", "nombre": "Rick and Morty: Close Rick-Counters of the Rick Kind Deck-Building Game", "tipo": "Cartas / deck-building", "lote": "Foto 3", "precioMin": 700, "precioMax": 1000, "estado": "disponible"}, {"id": "rick-and-morty-the-rickshank-rickdemption-deck-building-game", "nombre": "Rick and Morty: The Rickshank Rickdemption Deck-Building Game", "tipo": "Cartas / deck-building", "lote": "Foto 3", "precioMin": 700, "precioMax": 1000, "estado": "disponible"}, {"id": "kingdomino", "nombre": "Kingdomino", "tipo": "Base", "lote": "Foto 4", "precioMin": 550, "precioMax": 800, "estado": "disponible"}, {"id": "coup-anarchy-g54", "nombre": "Coup: Anarchy G54", "tipo": "Expansión", "lote": "Foto 4", "precioMin": 250, "precioMax": 400, "estado": "disponible"}, {"id": "creative-game-kit", "nombre": "Creative Game Kit", "tipo": "Kit de diseño de juegos", "lote": "Foto 4", "precioMin": 400, "precioMax": 700, "estado": "disponible"}, {"id": "phase-10", "nombre": "Phase 10", "tipo": "Cartas", "lote": "Foto 4", "precioMin": 200, "precioMax": 350, "estado": "disponible"}, {"id": "lucha-arena", "nombre": "Lucha Arena", "tipo": "Cartas", "lote": "Foto 4", "precioMin": 400, "precioMax": 650, "estado": "disponible"}, {"id": "boss-monster-crash-landing", "nombre": "Boss Monster: Crash Landing", "tipo": "Expansión", "lote": "Foto 4", "precioMin": 300, "precioMax": 500, "estado": "disponible"}, {"id": "the-grizzled-los-veteranos", "nombre": "The Grizzled (Los Veteranos)", "tipo": "Base / cooperativo", "lote": "Foto 4", "precioMin": 600, "precioMax": 900, "estado": "disponible"}, {"id": "food-chain-magnate", "nombre": "Food Chain Magnate", "tipo": "Base", "lote": "Foto 5", "precioMin": 2500, "precioMax": 4000, "estado": "disponible"}, {"id": "dinosaur-island", "nombre": "Dinosaur Island", "tipo": "Base", "lote": "Foto 5", "precioMin": 1500, "precioMax": 2200, "estado": "disponible"}, {"id": "happy-city", "nombre": "Happy City", "tipo": "Cartas / familiar", "lote": "Foto 5", "precioMin": 500, "precioMax": 750, "estado": "disponible"}, {"id": "cartoon-network-crossover-crisis-animation-annihilation", "nombre": "Cartoon Network Crossover Crisis: Animation Annihilation", "tipo": "Cartas / deck-building", "lote": "Foto 5", "precioMin": 600, "precioMax": 900, "estado": "disponible"}, {"id": "cartoon-network-crossover-crisis-deck-building-game", "nombre": "Cartoon Network Crossover Crisis Deck-Building Game", "tipo": "Cartas / deck-building", "lote": "Foto 5", "precioMin": 600, "precioMax": 900, "estado": "disponible"}, {"id": "sheriff-of-nottingham-merry-men", "nombre": "Sheriff of Nottingham: Merry Men", "tipo": "Expansión", "lote": "Foto 5", "precioMin": 500, "precioMax": 800, "estado": "disponible"}, {"id": "pandemic", "nombre": "Pandemic", "tipo": "Base / cooperativo", "lote": "Foto 5", "precioMin": 900, "precioMax": 1300, "estado": "disponible"}, {"id": "sheriff-of-nottingham", "nombre": "Sheriff of Nottingham", "tipo": "Base / faroles", "lote": "Foto 5", "precioMin": 900, "precioMax": 1300, "estado": "disponible"}, {"id": "betrayal-at-house-on-the-hill-2a-edicion", "nombre": "Betrayal at House on the Hill (2ª edición)", "tipo": "Base / semicooperativo", "lote": "Foto 5", "precioMin": 1200, "precioMax": 1700, "estado": "disponible"}, {"id": "formula-d", "nombre": "Formula D", "tipo": "Base / carreras", "lote": "Foto 5", "precioMin": 1200, "precioMax": 1800, "estado": "disponible"}, {"id": "pandemia-al-limite-on-the-brink", "nombre": "Pandemia: ¡Al Límite! (On the Brink)", "tipo": "Expansión", "lote": "Foto 5", "precioMin": 700, "precioMax": 1000, "estado": "disponible"}, {"id": "ajedrez-juegos-tradicionales", "nombre": "Ajedrez (Juegos tradicionales)", "tipo": "Clásico / abstracto", "lote": "Foto 5", "precioMin": 250, "precioMax": 450, "estado": "disponible"}, {"id": "monopoly-pokemon", "nombre": "Monopoly Pokémon", "tipo": "Base / familiar", "lote": "Foto 5", "precioMin": 700, "precioMax": 1100, "estado": "disponible"}, {"id": "rising-sun", "nombre": "Rising Sun", "tipo": "Base", "lote": "Foto 5", "precioMin": 1800, "precioMax": 2800, "estado": "disponible"}, {"id": "ajedrez-maya-el-juego-de-los-dioses", "nombre": "Ajedrez Maya: El Juego de los Dioses", "tipo": "Base / abstracto", "lote": "Foto 6", "precioMin": 400, "precioMax": 800, "estado": "disponible"}, {"id": "rock-game", "nombre": "Rock & Game", "tipo": "Cartas", "lote": "Foto 6", "precioMin": 350, "precioMax": 600, "estado": "disponible"}];
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const col = collection(db, "juegos");
+
+const $ = id => document.getElementById(id);
+const estados = {};
+let user = null;
+
+$("login").onclick = async () => {
+  try { await signInWithPopup(auth, new GoogleAuthProvider()); }
+  catch (e) { msg("No se pudo entrar: " + e.code, true); }
+};
+$("logout").onclick = $("logout2").onclick = () => signOut(auth);
+
+function msg(t, err) { const m = $("authMsg"); m.textContent = t || ""; m.className = "msg" + (err ? " err" : ""); }
+
+onAuthStateChanged(auth, async u => {
+  user = u;
+  $("logout").hidden = !u;
+  if (!u) {
+    $("app").hidden = true; $("auth").hidden = false;
+    $("authText").textContent = "Inicia sesión con la cuenta de Google dueña del catálogo.";
+    msg("");
+    return;
+  }
+  const esDueno = (OWNER_UID && u.uid === OWNER_UID) || (OWNER_EMAIL && u.email === OWNER_EMAIL);
+  if (!esDueno) {
+    $("app").hidden = true; $("auth").hidden = false;
+    $("authText").textContent = `Entraste como ${u.email}, pero esta cuenta no es la dueña del catálogo.`;
+    msg("UID de esta sesión: " + u.uid, true);
+    return;
+  }
+  console.log("Tu UID (para las reglas de Firestore):", u.uid);
+  $("auth").hidden = true; $("app").hidden = false;
+  $("uid").textContent = "Tu UID (por si prefieres reglas por UID): " + u.uid;
+  await cargar();
+});
+
+async function cargar() {
+  try {
+    const snap = await getDocs(col);
+    snap.forEach(d => estados[d.id] = (d.data().estado || "disponible"));
+    render();
+  } catch (e) {
+    $("stats").textContent = "No se pudo leer Firestore: " + e.code;
+  }
+}
+
+$("seed").onclick = async () => {
+  const faltan = SEED.filter(g => !(g.id in estados));
+  if (!faltan.length) { $("stats").textContent = "El catálogo ya está completo en Firestore."; return; }
+  if (!confirm(`Se crearán ${faltan.length} documentos nuevos en la colección "juegos". Los que ya existen no se tocan. ¿Continuar?`)) return;
+  $("seed").disabled = true;
+  try {
+    for (let i = 0; i < faltan.length; i += 400) {
+      const b = writeBatch(db);
+      faltan.slice(i, i + 400).forEach(g => b.set(doc(col, g.id), {
+        nombre: g.nombre, tipo: g.tipo, lote: g.lote,
+        precioMin: g.precioMin, precioMax: g.precioMax,
+        estado: "disponible", actualizado: serverTimestamp()
+      }));
+      await b.commit();
+    }
+    faltan.forEach(g => estados[g.id] = "disponible");
+    render();
+  } catch (e) { alert("Error al sembrar: " + e.code); }
+  $("seed").disabled = false;
+};
+
+async function toggle(g, li) {
+  const nuevo = (estados[g.id] === "vendido") ? "disponible" : "vendido";
+  const previo = estados[g.id];
+  estados[g.id] = nuevo; li.classList.add("saving"); render();
+  try {
+    await setDoc(doc(col, g.id), {
+      nombre: g.nombre, tipo: g.tipo, lote: g.lote,
+      precioMin: g.precioMin, precioMax: g.precioMax,
+      estado: nuevo, actualizado: serverTimestamp()
+    }, { merge: true });
+  } catch (e) {
+    estados[g.id] = previo;
+    alert("No se guardó el cambio: " + e.code);
+  }
+  render();
+}
+
+function render() {
+  const q = $("q").value.trim().toLowerCase();
+  const list = SEED.filter(g => !q || (g.nombre + " " + g.tipo + " " + g.lote).toLowerCase().includes(q));
+  const ul = $("list");
+  ul.replaceChildren(...list.map(g => {
+    const vendido = estados[g.id] === "vendido";
+    const li = document.createElement("li");
+    li.innerHTML = `<div class="info"><div class="n"></div><div class="m">${g.tipo} · ${g.lote} · $${g.precioMin.toLocaleString("es-MX")}–$${g.precioMax.toLocaleString("es-MX")}</div></div>
+      <div class="state ${vendido ? "v" : ""}">${vendido ? "vendido" : "disponible"}</div>`;
+    li.querySelector(".n").textContent = g.nombre;
+    const sw = document.createElement("button");
+    sw.className = "sw"; sw.setAttribute("role", "switch");
+    sw.setAttribute("aria-checked", String(vendido));
+    sw.setAttribute("aria-label", `Marcar ${g.nombre} como ${vendido ? "disponible" : "vendido"}`);
+    sw.onclick = () => toggle(g, li);
+    li.appendChild(sw);
+    return li;
+  }));
+  const enFirestore = Object.keys(estados).length;
+  const vend = SEED.filter(g => estados[g.id] === "vendido");
+  const disp = SEED.filter(g => estados[g.id] !== "vendido");
+  const val = disp.reduce((a, g) => a + g.precioMin, 0);
+  $("stats").textContent = `${disp.length} disponibles · ${vend.length} vendidos · ${enFirestore} de ${SEED.length} en Firestore`
+    + ` · quedan ~$${val.toLocaleString("es-MX")} MXN mínimo`;
+}
+
+$("q").addEventListener("input", render);
+</script>
+</body>
+</html>
